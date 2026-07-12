@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 BLE Radar Monitor</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #121212; color: #fff; padding: 20px; }
+        button { background: #00adb5; color: white; border: none; padding: 15px 30px; font-size: 16px; border-radius: 5px; cursor: pointer; margin: 10px; }
+        #rssiDisplay { font-size: 48px; font-weight: bold; color: #00adb5; margin: 20px 0; }
+        .log-box { background: #222831; border: 1px solid #393e46; padding: 15px; border-radius: 5px; max-width: 400px; margin: 0 auto; text-align: left; height: 150px; overflow-y: scroll; font-family: monospace; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <h2>ESP32 Signal Analyzer</h2>
+    <p>Connect over Bluetooth Low Energy to view metrics</p>
+    
+    <button id="connectBtn">Connect to ESP32</button>
+    
+    <div id="rssiDisplay">-- dBm</div>
+    
+    <h3>Live Device Data Logs:</h3>
+    <div id="log" class="log-box">Waiting for connection...</div>
+
+    <script>
+        const connectBtn = document.getElementById('connectBtn');
+        const rssiDisplay = document.getElementById('rssiDisplay');
+        const logBox = document.getElementById('log');
+
+        const SERVICE_UUID = '0000181a-0000-1000-8000-00805f9b34fb'; 
+        const CHARACTERISTIC_UUID = '00002a56-0000-1000-8000-00805f9b34fb';
+
+        function log(message) {
+            logBox.innerHTML += `<div>[${new Date().toLocaleTimeString()}] ${message}</div>`;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        connectBtn.addEventListener('click', async () => {
+            try {
+                log("Requesting ESP32 device...");
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: 'ESP32' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                log(`Connecting to ${device.name}...`);
+                const server = await device.gatt.connect();
+                
+                log("Fetching Profile Service...");
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                
+                log("Fetching Data Characteristic...");
+                const characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+                log("Subscribed to live notifications!");
+                await characteristic.startNotifications();
+                
+                characteristic.addEventListener('characteristicvaluechanged', (event) => {
+                    const value = event.target.value;
+                    const rssi = value.getInt8(0); 
+                    rssiDisplay.textContent = `${rssi} dBm`;
+                    log(`Received RSSI update: ${rssi} dBm`);
+                });
+
+            } catch (error) {
+                log(`Error: ${error.message}`);
+            }
+        });
+    </script>
+</body>
+</html>
